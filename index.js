@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const name = 'task-sidebar';
 export const inject = ['sessionProjections'];
 
-const MAX_FILES = 60;
+const MAX_FILES = 240;
 const projectionKey = 'taskSidebarOutputs';
 const viewSchema = z.object({
   files: z.array(z.object({
@@ -17,8 +17,8 @@ const stateSchema = z.object({
   outputs: viewSchema,
 });
 
-const MAX_INPUT_ATTACHMENTS = 20;
-const MAX_INPUT_REFERENCES = 30;
+const MAX_INPUT_ATTACHMENTS = 120;
+const MAX_INPUT_REFERENCES = 120;
 const inputsKey = 'taskSidebarInputs';
 const imageMediaType = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 const imageRefSchema = z.object({
@@ -48,10 +48,10 @@ const inputsStateSchema = z.object({
   inputs: inputsViewSchema,
 });
 
-const MAX_SKILLS = 20;
-const MAX_CONNECTORS = 12;
+const MAX_SKILLS = 120;
+const MAX_CONNECTORS = 60;
 const capabilitiesKey = 'taskSidebarCapabilities';
-const MAX_CONNECTOR_TOOLS = 16;
+const MAX_CONNECTOR_TOOLS = 60;
 const MAX_SKILL_DESCRIPTION = 200;
 const MAX_CATALOG_ENTRIES = 1024;
 const useSchema = z.object({ name: z.string().min(1).max(80), count: z.number().int().positive() });
@@ -95,12 +95,14 @@ function invokedName(event) {
 function countUse(list, name, limit, update = item => item) {
   const index = list.findIndex(item => item.name === name);
   if (index >= 0) {
-    const next = [...list];
-    next[index] = update({ ...next[index], count: next[index].count + 1 });
+    // Most recently used first: promote the entry and keep its accumulated count.
+    const next = [update({ ...list[index], count: list[index].count + 1 }),
+      ...list.slice(0, index), ...list.slice(index + 1)];
     return { list: next, overflow: false };
   }
-  if (list.length >= limit) return { list, overflow: true };
-  return { list: [...list, update({ name, count: 1 })], overflow: false };
+  // A newly used entry is the newest even when the stored list is full; drop the least recent.
+  if (list.length >= limit) return { list: [update({ name, count: 1 }), ...list.slice(0, limit - 1)], overflow: true };
+  return { list: [update({ name, count: 1 }), ...list], overflow: false };
 }
 
 function skillCatalog(event) {
@@ -120,11 +122,21 @@ function skillCatalog(event) {
   return [...entries.values()];
 }
 
+function sameCatalog(a, b) {
+  if (a === b) return true;
+  if (!Array.isArray(a) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].name !== b[i].name || a[i].description !== b[i].description) return false;
+  }
+  return true;
+}
+
 function applyCapabilities(state, event) {
   if (!Number.isSafeInteger(event.seq)) return state;
   // An inherited catalog can describe a new call, but inherited calls never count.
   const catalog = skillCatalog(event);
-  if (catalog) return { ...state, catalog };
+  // Re-recording an identical catalog must not churn the persisted projection.
+  if (catalog) return sameCatalog(state.catalog, catalog) ? state : { ...state, catalog };
   if (event.seq < state.firstOwnSeq || event.type !== 'tool/call') return state;
   const { capabilities } = state;
   const { skill, connector, tool } = invokedName(event);
@@ -256,7 +268,7 @@ export async function apply(ctx) {
   // Keep the wire value out of the closed-session list and bound the stored history per session.
   await ctx.sessionProjections.register({
     key: projectionKey,
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema,
     init: (_header, inheritedEventCount) => ({
       firstOwnSeq: inheritedEventCount,
@@ -269,7 +281,7 @@ export async function apply(ctx) {
   // Recent direct inputs, rebuilt from the session log whenever the fold version changes.
   await ctx.sessionProjections.register({
     key: inputsKey,
-    stateVersion: 5,
+    stateVersion: 6,
     stateSchema: inputsStateSchema,
     init: (_header, inheritedEventCount) => ({
       firstOwnSeq: inheritedEventCount,
@@ -282,7 +294,7 @@ export async function apply(ctx) {
   // Skills and connectors this session actually used, folded from tool calls.
   await ctx.sessionProjections.register({
     key: capabilitiesKey,
-    stateVersion: 3,
+    stateVersion: 4,
     stateSchema: capabilitiesStateSchema,
     init: (_header, inheritedEventCount) => ({
       firstOwnSeq: inheritedEventCount,

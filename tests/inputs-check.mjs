@@ -8,7 +8,7 @@ const root = new URL('../', import.meta.url);
 const host = await import(new URL('index.js', root));
 await host.apply({sessionProjections: {register: async route => routes.set(route.key, route)}});
 const input = routes.get('taskSidebarInputs');
-assert.equal(input.stateVersion, 5);
+assert.equal(input.stateVersion, 6);
 const image = {attachmentId: 'image', name: 'photo.png', mediaType: 'image/png', bytes: 20, width: 2, height: 5};
 const event = (seq, kind = 'user') => ({seq, type: 'user/message', data: {source: {kind}, content: [
   {type: 'file', attachment: {attachmentId: 'same', name: 'report.pdf', bytes: 12}},
@@ -26,7 +26,7 @@ assert.equal(wire.attachments.length, 2);
 assert.equal(wire.attachments.find(item => item.kind === 'image').imageRef.attachmentId, 'image');
 assert.deepEqual(wire.references, [{path: 'notes.txt'}]);
 const pkg = JSON.parse(await readFile(new URL('package.json', root)));
-assert.equal(pkg.version, '0.10.6');
+assert.equal(pkg.version, '0.11.0');
 
 const client = await readFile(new URL('client.js', root), 'utf8');
 assert.doesNotMatch(client, /openSource|sourceUnavailable|uiConversation|loadThrough/);
@@ -49,15 +49,22 @@ nodes.find(node => node.type === 'ImagePreview').props.open();
 assert.deepEqual(opened, ['notes.txt', 'photo.png']);
 
 const source = client.slice(client.indexOf('          async function openFile('), client.indexOf('          async function openSkill('));
-for (const [options, expected] of [[{}, undefined], [{outside: true}, 'outsideFolder'],
+const fileAddress = vm.runInNewContext(client.slice(client.indexOf('    function fileAddress('),
+  client.indexOf('    function imageAddress(')) + '\nfileAddress');
+// Even absolute paths use the session resource handler. A rejected stat must stop preview.
+for (const [options, expected] of [[{}, undefined], [{outside: true}, 'fileUnavailable'],
   [{missing: true}, 'fileUnavailable'], [{changed: true}, 'otherSession']]) {
   let previews = 0;
-  const ctx = {get: () => ({stat: async () => ({ok: !options.missing})}),
+  const path = options.outside ? '/outside/a' : '/work/a';
+  const ctx = {get: () => ({stat: async (id, requested) => {
+    assert.equal(id, 's'); assert.equal(requested, path);
+    return {ok: !options.missing && requested.startsWith('/work/')};
+  }}),
     uiSession: {adapter: {current: {getSnapshot: () => ({key: options.changed ? 'other' : 's'})}}}};
   const openFile = vm.runInNewContext(source + '\nopenFile', {ctx, sessionId: 's', cwd: '/work',
-    activeInSidebar: true, isOpen: () => true, openInSidebar: () => { previews++; },
-    fileAddress: () => `dsh-resource://file/${options.outside ? 'absolute/a' : 'session/s/a'}`});
-  assert.equal(await openFile('a', {isConnected: true}), expected);
+    activeInSidebar: true, isOpen: () => true, fileAddress,
+    openInSidebar: address => { assert.equal(address(), 'dsh-resource://file/session/s/a'); previews++; }});
+  assert.equal(await openFile(path, {isConnected: true}), expected);
   assert.equal(previews, expected ? 0 : 1);
 }
 console.log('Input replay, passive file row, image and reference actions, and file preview branches passed.');

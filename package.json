@@ -1,8 +1,8 @@
 {
   "name": "dsh-task-sidebar",
-  "version": "0.10.6",
+  "version": "0.11.0",
   "type": "module",
-  "description": "A conversation-header panel for the current session's inputs, skills and connectors, pending interactions, and delivered files, with previews in the right sidebar.",
+  "description": "Adds inputs, skills and connectors, pending interactions and delivered files to the Session panel.",
   "license": "MIT",
   "author": "superltmajor-pixel",
   "repository": {
@@ -25,10 +25,10 @@
     "skills"
   ],
   "scripts": {
-    "test": "node tests/package-check.mjs && node tests/inputs-check.mjs && node tests/filerow-check.mjs"
+    "test": "node tests/package-check.mjs && node tests/inputs-check.mjs && node tests/filerow-check.mjs && node tests/sections-check.mjs"
   },
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": "0.2.2-rc.5 || 0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3"
   },
   "publishConfig": {
     "access": "public",

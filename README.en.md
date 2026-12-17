@@ -1,6 +1,6 @@
 # Task Sidebar
 
-A small panel in the conversation header that answers three questions at a glance: what went into this session, which skills and connectors it used, whether anything is waiting for you, and what it delivered — with one click to read the original in the right sidebar.
+See pending requests, inputs, skills, connectors and delivered files in the native Session panel. Click a file to preview it in the right sidebar.
 
 ## Why
 
@@ -12,16 +12,16 @@ It deliberately does not keep a second progress list. The session's own task car
 
 ## What is inside
 
-- **Inputs** — the last 20 attachments you sent in this session and the last 30 `@`-referenced paths, newest first. Click an image row to expand a thumbnail, click the thumbnail to open the original in the right sidebar; click a referenced path to open a supported file in the same sidebar. Uploaded non-image attachments show their name and size. The list is rebuilt from the session record, so it survives turns and restarts.
-- **Skills and connectors** — the skills and connectors (MCP servers) this session actually used. Expand a skill for its description, or use 「查看技能文档」 to open its Markdown source in the right sidebar. Expand a connector for the tools it called in this session. 「管理」 shows the live status and tool count of globally managed connectors: ones managed by settings can connect or disconnect, plugin-registered ones can reconnect. These actions affect every session; statically configured connectors, and ones scoped to a single agent, are not listed.
+- **Inputs** — the last 120 attachments you sent in this session and the last 120 `@`-referenced paths, most recently used first. Click an image row to expand a thumbnail, click the thumbnail to open the original in the right sidebar; click a referenced path to open a supported file in the same sidebar. Uploaded non-image attachments show their name and size. The list is rebuilt from the session record, so it survives turns and restarts. When there are more than 20 attachments or 30 references, 「展开其余」 shows the rest.
+- **Skills and connectors** — the skills and connectors (MCP servers) this session actually used, most recently used first. Expand a skill for its description, or use 「查看技能文档」 to open its Markdown source in the right sidebar. Expand a connector for the tools it called in this session. 「管理」 shows the live status and tool count of globally managed connectors: ones managed by settings can connect or disconnect, plugin-registered ones can reconnect. These actions affect every session; statically configured connectors, and ones scoped to a single agent, are not listed. When there are more than 20 skills or 12 connectors, 「展开其余」 shows the rest; connector tools follow the same control after 16.
 - **Waiting for you** — approvals, questions and plan reviews currently pending. Locatable questions open directly; anything else is handled in the composer at the bottom of the chat.
-- **Outputs** — the last 60 files this session explicitly delivered; delivering the same path again moves it to the front. Click a file to preview it in the right sidebar, including in finished or archived sessions. When a file cannot be opened, the reason is shown under the row and the path can be copied. A forked session starts counting from its own first delivery.
+- **Outputs** — the last 240 files this session explicitly delivered; delivering the same path again moves it to the front. Click a file to preview it in the right sidebar, including in finished or archived sessions. When a file cannot be opened, the reason is shown under the row and the path can be copied. A forked session starts counting from its own first delivery. When there are more than 20 files, 「展开其余」 shows the rest.
 
-Every group starts collapsed, counts appear on hover, and the panel follows the width of the right sidebar so it never covers the conversation.
+The native panel hides empty sections and lets you collapse or reorder them. Opening a preview dismisses the overlay and leaves a docked panel in place.
 
 ## Install
 
-The first release is verified on **DeepSeek Harness 0.2.2-rc.5**.
+Version 0.11.0 supports **DeepSeek Harness 0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3** and **0.2.2-rc.5**.
 
 Install `dsh-task-sidebar` from the plugin manager, or from the command line:
 
@@ -33,11 +33,11 @@ Use `desktop` for the desktop app and `web` for a standalone web profile. If you
 
 ## Usage
 
-Open a session that already has messages, click the checklist icon in the header, and the panel opens under the button. Click the icon again, click outside, or press Esc to close. Everything else stays the same: the panel updates as the session runs. Turn 「任务面板」 off in the plugin manager when you do not need it.
+Open the Session panel from the conversation header. When the native panel is unavailable, use the standalone checklist icon and click outside or press Esc to close it.
 
 ## Known limitations
 
-- Verified on 0.2.2-rc.5 only; newer DSH releases need a re-check.
+- The native panel shows connector management once the session uses a skill or connector.
 - Non-image files uploaded as **attachments** in the web version have no local path, so they show name and size without an open action. In the desktop app such files usually land in the reference group instead, where they open normally.
 - Right-sidebar previews depend on the host claiming the file address: when a file is outside the session folder, has been moved, or the session changed, the panel states the reason instead of failing silently.
 - Connector management covers globally managed connectors only, not statically configured or single-agent ones.

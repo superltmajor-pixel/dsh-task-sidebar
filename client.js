@@ -74,6 +74,7 @@ window.__ModuleLoader__.load({
         outputLoading: '正在读取交付记录…',
         outputEmpty: '本会话暂无已交付的文件。',
         outputMore: '更早的交付物可从原回复打开。',
+        showAll: '展开其余',
         previewFailed: '无法打开预览。',
         fileUnavailable: '文件不存在或当前会话无法访问。',
         copyPath: '复制路径',
@@ -147,6 +148,7 @@ window.__ModuleLoader__.load({
         outputLoading: 'Loading delivered files…',
         outputEmpty: 'No files delivered in this session yet.',
         outputMore: 'Earlier files are available from their original replies.',
+        showAll: 'Show remaining',
         previewFailed: 'Could not open the preview.',
         fileUnavailable: 'The file is missing or is inaccessible from this session.',
         copyPath: 'Copy path',
@@ -185,7 +187,8 @@ window.__ModuleLoader__.load({
       .dsh-task-trigger .task-trigger-mark i:nth-child(even) {
         inline-size: 7px; block-size: 1.5px; border-radius: 1px; background: currentColor;
       }
-      .dsh-task-panel {
+      .dsh-task-panel[data-native-section] { min-width: 0; font: var(--dsw-font-xs-13, 13px/20px sans-serif); }
+      .dsh-task-panel[popover] {
         display: none; position: fixed; box-sizing: border-box;
         /* Slides out from the chat column's right edge over the transcript, so it never
            covers the right panel. Fallback only: the real offset is measured on open. */
@@ -367,6 +370,57 @@ window.__ModuleLoader__.load({
       .dsh-task-panel .task-file:hover .task-file-arrow,
       .dsh-task-panel .task-file:focus-visible .task-file-arrow { opacity: 1; }
       .dsh-task-panel .task-note { margin-block-start: 5px; }
+      .dsh-task-panel .task-more { margin-block-start: 5px; }
+      .dsh-task-panel .task-more > summary {
+        inline-size: fit-content; cursor: pointer; color: var(--dsw-alias-brand-primary); font-size: 12px;
+      }
+      /* Match Session activity rows without affecting the standalone popover. */
+      .dsh-task-panel[data-native-section] :is(.task-input-row, .task-file) {
+        box-sizing: border-box; min-block-size: 28px; padding: 4px 6px; align-items: center;
+        line-height: 20px; color: var(--dsw-alias-label-primary);
+      }
+      .dsh-task-panel[data-native-section] :is(.task-detail-heading, .task-file) {
+        grid-template-columns: 16px minmax(0, 1fr) 16px;
+      }
+      .dsh-task-panel[data-native-section] :is(.task-input-row, .task-file) > svg {
+        width: 16px; height: 16px; margin: 0; justify-self: center;
+      }
+      .dsh-task-panel[data-native-section] .task-filename {
+        font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .dsh-task-panel[data-native-section] .task-detail-heading > .task-chevron,
+      .dsh-task-panel[data-native-section] .task-file-arrow {
+        grid-column: 3; justify-self: center; margin: 0; opacity: 1; color: var(--dsw-alias-label-tertiary);
+        box-sizing: border-box; width: 7px; height: 7px; font-size: 0;
+        border-inline-end: 1px solid currentColor; border-block-end: 1px solid currentColor;
+        transform: rotate(-45deg);
+      }
+      .dsh-task-panel[data-native-section] .task-item-detail[open] > summary > .task-chevron { transform: rotate(45deg); }
+      .dsh-task-panel[data-native-section] .task-detail-body { margin-inline-start: 30px; }
+      .dsh-task-panel[data-native-section] .task-group {
+        margin: 0; padding: 2px 6px; font: var(--dsw-font-xxs-12, 12px/20px sans-serif);
+        color: var(--dsw-alias-label-tertiary); letter-spacing: normal;
+      }
+      .dsh-task-panel[data-native-section] .task-manage-link { padding: 2px 0; color: var(--dsw-alias-label-secondary); }
+      .dsh-task-panel[data-native-section] .task-attention { padding: 4px 6px; }
+      .dsh-task-panel[data-native-section] :is(.task-file, .task-detail-heading):focus-visible {
+        outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px;
+      }
+    `;
+
+    // The static section slot places actions after the fold icon. Move only our
+    // non-interactive count ahead of it, leaving the host drag handle untouched.
+    const badgeCSS = `
+      [data-section-fold-icon]:has(+ * .dsh-task-total) { order: 1; }
+      [data-section-fold-icon] + :has(.dsh-task-total) {
+        flex: none; pointer-events: none; visibility: visible !important;
+      }
+      .dsh-task-total {
+        box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+        min-width: 16px; height: 16px; padding: 0 5px; border-radius: 999px;
+        background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary);
+        font-size: 11px; font-weight: 500; line-height: 16px; font-variant-numeric: tabular-nums;
+      }
     `;
 
     function FileIcon() {
@@ -586,36 +640,48 @@ window.__ModuleLoader__.load({
           copyState === 'pathCopyFailed' && h('code', { style: { userSelect: 'text' } }, path)));
     }
 
-    function Inputs({ value, openFile, openImage, loadImage, t }) {
+    function Inputs({ value, openFile, openImage, loadImage, t, Group = Section }) {
+      const pageAttachments = 20;
+      const pageReferences = 30;
       const attachments = value?.attachments ?? [];
       const references = value?.references ?? [];
       const total = attachments.length + references.length;
-      const more = Boolean(value?.moreAttachments || value?.moreReferences);
+      const hidden = attachments.length > pageAttachments || references.length > pageReferences;
+      const overflow = Boolean(value?.moreAttachments || value?.moreReferences);
+      const more = hidden || overflow;
       const group = (label, count) => h('p', { className: 'task-group' },
         h('span', null, label), h('span', { className: 'task-group-count' }, ` · ${count}`));
-      return h(Section, { label: t('input'), count: total ? `${total}${more ? '+' : ''}` : undefined },
+      const attachmentRows = (items, offset) => h('ul', { className: 'task-list' }, items.map((item, index) => {
+        const meta = [
+          item.width && item.height ? `${item.width}×${item.height}` : '',
+          formatBytes(item.bytes),
+        ].filter(Boolean).join(' · ');
+        const key = item.key ?? `${item.kind}:${offset + index}:${item.name}`;
+        return item.kind === 'image'
+          ? h('li', { key }, h(ItemDetails, { name: item.name, icon: ImageIcon, meta },
+              h(ImagePreview, { attachment: item.imageRef, name: item.name, loadImage, t,
+                open: item.imageRef ? () => openImage(item) : undefined })))
+          : h('li', { key, className: 'task-input-row', title: item.name },
+              h(FileIcon), h('span', null, h('span', { className: 'task-filename' }, item.name),
+                meta && h('span', { className: 'task-description' }, meta)));
+      }));
+      const referenceRows = items => h('ul', { className: 'task-list' }, items.map(item =>
+        h(FileRow, { key: item.path, icon: LinkIcon, name: item.path, path: item.path,
+          open: trigger => openFile(item.path, trigger), t })));
+      return h(Group, { label: t('input'), count: total ? `${total}${more ? '+' : ''}` : undefined },
         !value && h('p', { className: 'task-muted' }, t('inputLoading')),
         value && !total && h('p', { className: 'task-muted' }, t('inputEmpty')),
-        attachments.length > 0 && group(t('attachment'), attachments.length),
-        attachments.length > 0 && h('ul', { className: 'task-list' }, attachments.map((item, index) => {
-          const meta = [
-            item.width && item.height ? `${item.width}×${item.height}` : '',
-            formatBytes(item.bytes),
-          ].filter(Boolean).join(' · ');
-          const key = item.key ?? `${item.kind}:${index}:${item.name}`;
-          return item.kind === 'image'
-            ? h('li', { key }, h(ItemDetails, { name: item.name, icon: ImageIcon, meta },
-                h(ImagePreview, { attachment: item.imageRef, name: item.name, loadImage, t,
-                  open: item.imageRef ? () => openImage(item) : undefined })))
-            : h('li', { key, className: 'task-input-row', title: item.name },
-                h(FileIcon), h('span', null, h('span', { className: 'task-filename' }, item.name),
-                  meta && h('span', { className: 'task-description' }, meta)));
-        })),
-        references.length > 0 && group(t('reference'), references.length),
-        references.length > 0 && h('ul', { className: 'task-list' }, references.map(item =>
-          h(FileRow, { key: item.path, icon: LinkIcon, name: item.path, path: item.path,
-            open: trigger => openFile(item.path, trigger), t }))),
-        more && h('p', { className: 'task-muted task-note' }, t('inputMore')));
+        attachments.length > 0 && (Group === Section || references.length > 0) && group(t('attachment'), attachments.length),
+        attachments.length > 0 && attachmentRows(attachments.slice(0, pageAttachments), 0),
+        attachments.length > pageAttachments && h('details', { className: 'task-more' },
+          h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${attachments.length - pageAttachments}`),
+          attachmentRows(attachments.slice(pageAttachments), pageAttachments)),
+        references.length > 0 && (Group === Section || attachments.length > 0) && group(t('reference'), references.length),
+        references.length > 0 && referenceRows(references.slice(0, pageReferences)),
+        references.length > pageReferences && h('details', { className: 'task-more' },
+          h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${references.length - pageReferences}`),
+          referenceRows(references.slice(pageReferences))),
+        overflow && h('p', { className: 'task-muted task-note' }, t('inputMore')));
     }
 
     function connectorSettings(view) {
@@ -643,11 +709,17 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function Capabilities({ value, openSkill, skillRequest, openManager, t }) {
+    function Capabilities({ value, openSkill, skillRequest, openManager, t, Group = Section }) {
+      const pageSkills = 20;
+      const pageConnectors = 12;
+      const pageTools = 16;
       const skills = value?.skills ?? [];
       const connectors = value?.connectors ?? [];
       const total = skills.length + connectors.length;
-      const more = Boolean(value?.moreSkills || value?.moreConnectors);
+      const hidden = skills.length > pageSkills || connectors.length > pageConnectors
+        || connectors.some(item => (item.tools?.length ?? 0) > pageTools);
+      const overflow = Boolean(value?.moreSkills || value?.moreConnectors);
+      const more = hidden || overflow;
       const group = (label, count) => h('p', { className: 'task-group' },
         h('span', null, label), h('span', { className: 'task-group-count' }, ` · ${count}`));
       const rows = (items, icon, renderDetails) => h('ul', { className: 'task-list' }, items.map(item =>
@@ -663,17 +735,26 @@ window.__ModuleLoader__.load({
             opening ? t('skillOpening') : `${t('skillOpen')} ↗`),
           status && !opening && h('p', { className: 'task-muted', role: 'status' }, t(status)));
       };
-      const connectorDetails = item => item.tools?.length
-        ? h(React.Fragment, null,
-            h('ul', { className: 'task-detail-list' }, item.tools.map(tool =>
-              h('li', { key: tool.name }, h('span', null, tool.name)))),
-            item.moreTools && h('p', { className: 'task-muted' }, t('connectorMore')))
-        : h('p', { className: 'task-muted' }, t('connectorUnavailable'));
-      return h(Section, { label: t('capability'), count: total ? `${total}${more ? '+' : ''}` : undefined },
+      const connectorDetails = item => {
+        const tools = item.tools ?? [];
+        if (!tools.length) return h('p', { className: 'task-muted' }, t('connectorUnavailable'));
+        return h(React.Fragment, null,
+          h('ul', { className: 'task-detail-list' }, tools.slice(0, pageTools).map(tool =>
+            h('li', { key: tool.name }, h('span', null, tool.name)))),
+          tools.length > pageTools && h('details', { className: 'task-more' },
+            h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${tools.length - pageTools}`),
+            h('ul', { className: 'task-detail-list' }, tools.slice(pageTools).map(tool =>
+              h('li', { key: tool.name }, h('span', null, tool.name))))),
+          item.moreTools && h('p', { className: 'task-muted' }, t('connectorMore')));
+      };
+      return h(Group, { label: t('capability'), count: total ? `${total}${more ? '+' : ''}` : undefined },
         !value && h('p', { className: 'task-muted' }, t('capabilityLoading')),
         value && !total && h('p', { className: 'task-muted' }, t('capabilityEmpty')),
-        skills.length > 0 && group(t('skill'), skills.length),
-        skills.length > 0 && rows(skills, SkillIcon, skillDetails),
+        skills.length > 0 && (Group === Section || connectors.length > 0) && group(t('skill'), skills.length),
+        skills.length > 0 && rows(skills.slice(0, pageSkills), SkillIcon, skillDetails),
+        skills.length > pageSkills && h('details', { className: 'task-more' },
+          h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${skills.length - pageSkills}`),
+          rows(skills.slice(pageSkills), SkillIcon, skillDetails)),
         (openManager || connectors.length > 0) && h('div', { className: 'task-group task-connector-group' },
           connectors.length
             ? h('span', null, h('span', null, t('connector')),
@@ -681,31 +762,49 @@ window.__ModuleLoader__.load({
             : h('span', null, t('connector')),
           openManager && h('button', { className: 'task-skill-link task-manage-link', type: 'button',
             'aria-label': t('manageConnectors'), 'aria-haspopup': 'dialog', onClick: openManager }, t('manage'))),
-        connectors.length > 0 && rows(connectors, PlugIcon, connectorDetails),
-        more && h('p', { className: 'task-muted task-note' }, t('capabilityMore')));
+        connectors.length > 0 && rows(connectors.slice(0, pageConnectors), PlugIcon, connectorDetails),
+        connectors.length > pageConnectors && h('details', { className: 'task-more' },
+          h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${connectors.length - pageConnectors}`),
+          rows(connectors.slice(pageConnectors), PlugIcon, connectorDetails)),
+        overflow && h('p', { className: 'task-muted task-note' }, t('capabilityMore')));
     }
 
-    function Outputs({ value, openFile, t }) {
+    function Outputs({ value, openFile, t, Group = Section }) {
+      const pageFiles = 20;
       const files = value?.files ?? [];
-      return h(Section, { label: t('output'), count: files.length ? `${files.length}${value.more ? '+' : ''}` : undefined },
+      const hidden = files.length > pageFiles;
+      const overflow = Boolean(value?.more);
+      const more = hidden || overflow;
+      const rows = items => h('ul', { className: 'task-list' }, items.map(file => {
+        const name = file.path.split(/[/\\]/).pop() || file.path;
+        return h(FileRow, { key: file.path, icon: FileIcon, name, path: file.path,
+          meta: file.description, open: trigger => openFile(file.path, trigger), t });
+      }));
+      return h(Group, { label: t('output'), count: files.length ? `${files.length}${more ? '+' : ''}` : undefined },
         !value && h('p', { className: 'task-muted' }, t('outputLoading')),
         value && !files.length && h('p', { className: 'task-muted' }, t('outputEmpty')),
-        files.length > 0 && h('ul', { className: 'task-list' }, files.map(file => {
-          const name = file.path.split(/[/\\]/).pop() || file.path;
-          return h(FileRow, { key: file.path, icon: FileIcon, name, path: file.path,
-            meta: file.description, open: trigger => openFile(file.path, trigger), t });
-        })),
-        value?.more && h('p', { className: 'task-muted task-note' }, t('outputMore')));
+        files.length > 0 && rows(files.slice(0, pageFiles)),
+        hidden && h('details', { className: 'task-more' },
+          h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${files.length - pageFiles}`),
+          rows(files.slice(pageFiles))),
+        overflow && h('p', { className: 'task-muted task-note' }, t('outputMore')));
     }
 
     return {
       inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'remote', 'remote.skills'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(namespace, copy));
+        const t = ctx.locale.bind(namespace);
         ctx.effect(() => ctx.sidebarRightTabs.register({
           id: imageTab, kind: imageTab, patterns: [`${imagePrefix}**`],
           canOpen: address => Boolean(parseImageAddress(address)),
           title: address => parseImageAddress(address)?.name ?? 'Image',
+        }));
+        // Register the retired page kind so saved v0.1 tabs resolve to their
+        // "moved" notice instead of the host's "nothing can view this" fallback.
+        ctx.effect(() => ctx.sidebarRightTabs.register({
+          id: 'dsh-task-sidebar', kind: 'dsh-task-sidebar',
+          title: () => t('moved'),
         }));
 
         function ConnectorManager({ dialog, t, canDescribe, canMutate, canRestart, isOpen }) {
@@ -883,8 +982,21 @@ window.__ModuleLoader__.load({
             ? 'imageLoading' : 'imageUnavailable')));
         }
 
-        function TaskContents({ sessionId, useProjection, useSessions, useSessionStatus, useRemoteAccess,
+        function LegacyContents(props) {
+          const { useProjection, useSessionStatus, sessionId } = props;
+          const outputs = useProjection('taskSidebarOutputs');
+          const inputs = useProjection('taskSidebarInputs');
+          const capabilities = useProjection('taskSidebarCapabilities');
+          const interaction = useSessionStatus(state => state.get(sessionId)?.pendingInteraction);
+          return h(TaskContents, { ...props, outputs, inputs, capabilities, interaction });
+        }
+
+        function NativeBody({ children }) { return children; }
+
+        function TaskContents({ sessionId, useSessions, useRemoteAccess, section, presentation,
+          outputs, inputs, capabilities, interaction,
           t, close, isOpen, skillLookup, managerDialog }) {
+          const Group = section ? NativeBody : Section;
           const watchAllowed = useRemoteAccess('mcpManager/watch');
           const describeAllowed = useRemoteAccess('settings/describe');
           const mutateAllowed = useRemoteAccess('settings/mutate');
@@ -902,11 +1014,7 @@ window.__ModuleLoader__.load({
             setManagerOpen(false);
             dialog.parentElement?.focus({ preventScroll: true });
           }, [canWatch, managerDialog]);
-          const outputs = useProjection('taskSidebarOutputs');
-          const inputs = useProjection('taskSidebarInputs');
-          const capabilities = useProjection('taskSidebarCapabilities');
           const cwd = useSessions(state => state.byId[sessionId]?.cwd);
-          const interaction = useSessionStatus(state => state.get(sessionId)?.pendingInteraction);
           const attention = attentionOf(interaction, t);
           const shown = ctx.sidebarRight.mounted.getSnapshot();
           // A finished session still owns the column: its output files belong to that folder.
@@ -940,7 +1048,6 @@ window.__ModuleLoader__.load({
           async function openFile(path, trigger) {
             if (!activeInSidebar) return 'otherSession';
             const address = fileAddress(sessionId, cwd, path);
-            if (address.startsWith('dsh-resource://file/absolute/')) return 'outsideFolder';
             const workspaceFiles = ctx.get('remote.workspaceFiles');
             if (workspaceFiles?.stat) {
               const result = await workspaceFiles.stat(sessionId, path);
@@ -983,20 +1090,20 @@ window.__ModuleLoader__.load({
           return h(React.Fragment, null,
             attention && h('div', { className: 'task-attention' },
               h('div', { role: 'status' },
-                h('div', { className: 'task-attention-title' }, t('attention')),
+                !section && h('div', { className: 'task-attention-title' }, t('attention')),
                 h('p', { className: 'task-muted' }, attention),
                 !canRevealQuestion && h('p', { className: 'task-muted' }, t('composerHint'))),
-              h('button', { className: 'task-return', type: 'button', onClick: canRevealQuestion ? showQuestion : close },
+              (canRevealQuestion || presentation !== 'docked') && h('button', { className: 'task-return', type: 'button', onClick: canRevealQuestion ? showQuestion : close },
                 t(canRevealQuestion ? 'revealQuestion' : 'closePanel'))),
-            h(Inputs, { value: inputs, t, openFile, openImage, loadImage }),
-            h(Capabilities, { value: capabilities, openSkill, skillRequest, t,
+            (!section || section === 'input') && h(Inputs, { Group, value: inputs, t, openFile, openImage, loadImage }),
+            (!section || section === 'capability') && h(Capabilities, { Group, value: capabilities, openSkill, skillRequest, t,
               openManager: canWatch ? () => {
                 const node = managerDialog.current;
                 if (!activeInSidebar || !isOpen() || !node || node.open || managerOpen) return;
                 node.showModal();
                 setManagerOpen(true);
               } : undefined }),
-            h('dialog', { ref: managerDialog, className: 'task-connector-dialog',
+            (!section || section === 'capability') && h('dialog', { ref: managerDialog, className: 'task-connector-dialog',
               'aria-labelledby': managerTitle, 'aria-describedby': `${managerTitle}-scope`,
               onClose: () => { if (!managerDialog.current?.open) setManagerOpen(false); } },
               h('div', { className: 'task-manager-heading' },
@@ -1005,14 +1112,13 @@ window.__ModuleLoader__.load({
                   'aria-label': t('closeManager'), onClick: () => managerDialog.current?.close() }, '×')),
               h('p', { className: 'task-muted', id: `${managerTitle}-scope` }, t('connectorScope')),
               managerOpen && h(ConnectorManager, { dialog: managerDialog, t, canDescribe, canMutate, canRestart, isOpen })),
-            h(Outputs, { value: outputs, t, openFile }));
+            (!section || section === 'output') && h(Outputs, { Group, value: outputs, t, openFile }));
         }
 
         function TaskPanel(props) {
           const { sessionId, t } = props;
           const id = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
           const panelId = `dsh-task-panel-${id}`;
-          const anchorName = `--${panelId}`;
           const panel = React.useRef(null);
           const trigger = React.useRef(null);
           const skillLookup = React.useRef(null);
@@ -1023,13 +1129,15 @@ window.__ModuleLoader__.load({
           React.useEffect(() => {
             const node = panel.current;
             if (!node || typeof node.hidePopover !== 'function') return;
+            let measureFrame = 0;
             const sync = () => {
               const visible = node.matches(':popover-open');
               setOpen(visible);
               if (visible) {
                 setPlacement(panelPlacement(trigger.current));
                 // Re-measure once the popover is laid out: the header can still be settling.
-                requestAnimationFrame(() => setPlacement(panelPlacement(trigger.current)));
+                cancelAnimationFrame(measureFrame);
+                measureFrame = requestAnimationFrame(() => setPlacement(panelPlacement(trigger.current)));
                 node.focus({ preventScroll: true });
               }
             };
@@ -1053,6 +1161,7 @@ window.__ModuleLoader__.load({
             const unsubscribe = ctx.sidebarRight.mounted.subscribe(dismissAway);
             sync();
             return () => {
+              cancelAnimationFrame(measureFrame);
               unsubscribe();
               window.removeEventListener('resize', replace);
               node.removeEventListener('beforetoggle', cancelOnClose);
@@ -1066,7 +1175,7 @@ window.__ModuleLoader__.load({
             h('style', null, css),
             h('button', { type: 'button', ref: trigger, className: 'dsh-task-trigger', title: t('title'),
               'aria-label': t('title'), 'aria-haspopup': 'dialog', 'aria-controls': panelId,
-              'aria-expanded': open, popovertarget: panelId, style: { anchorName } },
+              'aria-expanded': open, popovertarget: panelId },
             h('span', { className: 'task-trigger-mark', 'aria-hidden': true },
               h('i'), h('i'), h('i'), h('i'), h('i'), h('i'))),
             h('div', { ref: panel, id: panelId, className: 'dsh-task-panel', popover: 'auto',
@@ -1075,16 +1184,82 @@ window.__ModuleLoader__.load({
                 ? { right: `${placement.right}px`, width: `${placement.width}px`,
                   ...(placement.top ? { top: `${placement.top}px` } : {}) }
                 : undefined },
-            open && h(TaskContents, {
+            open && h(LegacyContents, {
               ...props, skillLookup, managerDialog,
               close: () => panel.current?.hidePopover(),
               isOpen: () => panel.current?.matches(':popover-open') === true,
             })));
         }
 
+        const panelSlot = 'conversation.session.panel.section';
+        const sections = [
+          ['attention', 10, ({ useSessionStatus, sessionId, t }) => {
+            const interaction = useSessionStatus(state => state.get(sessionId)?.pendingInteraction);
+            return attentionOf(interaction, t) && { interaction, count: 1 };
+          }],
+          ['input', 20, ({ useProjection }) => {
+            const inputs = useProjection('taskSidebarInputs');
+            const count = (inputs?.attachments?.length ?? 0) + (inputs?.references?.length ?? 0);
+            return count && { inputs, count,
+              more: (inputs?.attachments?.length ?? 0) > 20 || (inputs?.references?.length ?? 0) > 30
+                || inputs.moreAttachments || inputs.moreReferences };
+          }],
+          ['capability', 410, ({ useProjection }) => {
+            const capabilities = useProjection('taskSidebarCapabilities');
+            const count = (capabilities?.skills?.length ?? 0) + (capabilities?.connectors?.length ?? 0);
+            return count && { capabilities, count,
+              more: (capabilities?.skills?.length ?? 0) > 20 || (capabilities?.connectors?.length ?? 0) > 12
+                || (capabilities?.connectors ?? []).some(item => (item.tools?.length ?? 0) > 16)
+                || capabilities.moreSkills || capabilities.moreConnectors };
+          }],
+          ['output', 420, ({ useProjection }) => {
+            const outputs = useProjection('taskSidebarOutputs');
+            const count = outputs?.files?.length;
+            return count && { outputs, count, more: count > 20 || outputs.more };
+          }],
+        ];
+
+        function NativeSection(props) {
+          const skillLookup = React.useRef(null);
+          const managerDialog = React.useRef(null);
+          const root = React.useRef(null);
+          React.useLayoutEffect(() => () => skillLookup.current?.abort(), []);
+          return h('div', { className: 'dsh-task-panel', 'data-native-section': props.section, ref: root },
+            h('style', null, css),
+            h(TaskContents, { ...props, skillLookup, managerDialog,
+              isOpen: () => Boolean(root.current?.isConnected), close: props.dismissOverlay }));
+        }
+
+        // The panel may be declared after this plugin, or unloaded independently.
+        // Keep exactly one visible trigger without relying on module load order.
+        let native = false;
+        const listeners = new Set();
+        const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+        const setNative = value => { native = value; for (const fn of listeners) fn(); };
+        ctx.slots.inject(panelSlot, function* () {
+          for (const [section, order, useData] of sections) {
+            yield ctx.slots.register({ name: panelSlot, id: `task-panel-${section}`,
+              order, locale: namespace, label: () => t(section) }, props => {
+              const data = useData(props);
+              return data ? h(NativeSection, { ...props, ...data, section, key: props.sessionId }) : null;
+            });
+          }
+          setNative(true);
+          yield () => setNative(false);
+        });
+        ctx.slots.inject(`${panelSlot}.actions`, function* () {
+          for (const [section, , useData] of sections) {
+            yield ctx.slots.register({ name: `${panelSlot}.actions`, key: `task-panel-${section}`, locale: namespace }, props => {
+              const data = useData(props);
+              return data ? h('span', { className: 'dsh-task-total' },
+                `${data.count}${data.more ? '+' : ''}`, h('style', null, badgeCSS)) : null;
+            });
+          }
+        });
         ctx.slots.inject(header, () => ctx.slots.register({
           name: header, id: 'task-panel', order: 10, locale: namespace,
-        }, props => h(TaskPanel, { ...props, key: props.sessionId })));
+        }, props => React.useSyncExternalStore(subscribe, () => native)
+          ? null : h(TaskPanel, { ...props, key: props.sessionId })));
 
         ctx.slots.inject(sidebarTab, () => ctx.slots.register({
           name: sidebarTab, key: imageTab, locale: namespace,
