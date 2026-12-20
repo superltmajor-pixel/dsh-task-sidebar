@@ -47,3 +47,5 @@ Open the Session panel from the conversation header. When the native panel is un
 ## Compatibility and self-checks
 
 Before release, `npm test` validates package metadata and loader IDs, replays user messages through the input projection and renders the panel rows, and exercises the file row's failure, copy and manual-fallback branches. Real interaction between the panel and the right sidebar still has to be confirmed on the desktop.
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

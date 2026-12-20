@@ -47,3 +47,5 @@ dsh plugin --profile desktop add dsh-task-sidebar
 ## 兼容性与自检
 
 本版本发布前的检查是包内自检：`npm test` 依次校验包元数据与加载标识、输入投影的回放与行渲染、文件行的失败/复制/手动兜底分支，全部通过后发布。面板与右侧栏的真实交互仍需在桌面端确认。
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
