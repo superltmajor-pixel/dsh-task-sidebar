@@ -279,6 +279,9 @@ window.__ModuleLoader__.load({
       .dsh-task-panel .task-detail-heading:hover { background: var(--dsw-alias-interactive-bg-hover); }
       .dsh-task-panel .task-detail-heading > svg { margin-block-start: 0; }
       .dsh-task-panel .task-detail-heading > .task-chevron { grid-column: 4; }
+      .dsh-task-panel .task-detail-heading.task-no-icon { grid-template-columns: minmax(0, 1fr) auto 8px; }
+      .dsh-task-panel .task-detail-heading.task-no-icon > .task-chevron { grid-column: 3; }
+      .dsh-task-panel .task-detail-heading.task-no-icon + .task-detail-body { margin-inline-start: 5px; }
       .dsh-task-panel .task-item-detail[open] > .task-detail-heading > .task-chevron { transform: rotate(45deg); }
       @media (hover: hover) {
         .dsh-task-panel .task-detail-heading:hover > .task-chevron { opacity: 1; }
@@ -397,6 +400,9 @@ window.__ModuleLoader__.load({
       }
       .dsh-task-panel[data-native-section] .task-item-detail[open] > summary > .task-chevron { transform: rotate(45deg); }
       .dsh-task-panel[data-native-section] .task-detail-body { margin-inline-start: 30px; }
+      .dsh-task-panel[data-native-section] .task-detail-heading.task-no-icon { grid-template-columns: minmax(0, 1fr) 16px; }
+      .dsh-task-panel[data-native-section] .task-detail-heading.task-no-icon > .task-chevron { grid-column: 2; }
+      .dsh-task-panel[data-native-section] .task-detail-heading.task-no-icon + .task-detail-body { margin-inline-start: 6px; }
       .dsh-task-panel[data-native-section] .task-group {
         margin: 0; padding: 2px 6px; font: var(--dsw-font-xxs-12, 12px/20px sans-serif);
         color: var(--dsw-alias-label-tertiary); letter-spacing: normal;
@@ -446,12 +452,6 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M8.1 11.6 7 12.7a2.2 2.2 0 0 1-3.1-3.1l1.1-1.1' }));
     }
 
-    function SkillIcon() {
-      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none',
-        stroke: 'currentColor', strokeWidth: 1.1, strokeLinejoin: 'round', 'aria-hidden': true },
-      h('path', { d: 'M8 2.4 9.6 5.7l3.6.5-2.6 2.5.6 3.6L8 10.6l-3.2 1.7.6-3.6L2.8 6.2l3.6-.5z' }));
-    }
-
     function PlugIcon() {
       return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none',
         stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
@@ -484,8 +484,8 @@ window.__ModuleLoader__.load({
           if (event.target === event.currentTarget) setExpanded(event.currentTarget.open);
         },
       },
-        h('summary', { className: 'task-input-row task-detail-heading', title: name },
-          h(icon),
+        h('summary', { className: `task-input-row task-detail-heading${icon ? '' : ' task-no-icon'}`, title: name },
+          icon && h(icon),
           h('span', null,
             h('span', { className: 'task-filename' }, name),
             meta && h('span', { className: 'task-description' }, meta)),
@@ -722,8 +722,8 @@ window.__ModuleLoader__.load({
       const more = hidden || overflow;
       const group = (label, count) => h('p', { className: 'task-group' },
         h('span', null, label), h('span', { className: 'task-group-count' }, ` · ${count}`));
-      const rows = (items, icon, renderDetails) => h('ul', { className: 'task-list' }, items.map(item =>
-        h('li', { key: item.name }, h(ItemDetails, { name: item.name, icon }, renderDetails(item)))));
+      const rows = (items, renderDetails) => h('ul', { className: 'task-list' }, items.map(item =>
+        h('li', { key: item.name }, h(ItemDetails, { name: item.name }, renderDetails(item)))));
       const skillDetails = item => {
         const status = skillRequest?.name === item.name ? skillRequest.status : undefined;
         const opening = status === 'skillOpening';
@@ -751,10 +751,10 @@ window.__ModuleLoader__.load({
         !value && h('p', { className: 'task-muted' }, t('capabilityLoading')),
         value && !total && h('p', { className: 'task-muted' }, t('capabilityEmpty')),
         skills.length > 0 && (Group === Section || connectors.length > 0) && group(t('skill'), skills.length),
-        skills.length > 0 && rows(skills.slice(0, pageSkills), SkillIcon, skillDetails),
+        skills.length > 0 && rows(skills.slice(0, pageSkills), skillDetails),
         skills.length > pageSkills && h('details', { className: 'task-more' },
           h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${skills.length - pageSkills}`),
-          rows(skills.slice(pageSkills), SkillIcon, skillDetails)),
+          rows(skills.slice(pageSkills), skillDetails)),
         (openManager || connectors.length > 0) && h('div', { className: 'task-group task-connector-group' },
           connectors.length
             ? h('span', null, h('span', null, t('connector')),
@@ -762,10 +762,10 @@ window.__ModuleLoader__.load({
             : h('span', null, t('connector')),
           openManager && h('button', { className: 'task-skill-link task-manage-link', type: 'button',
             'aria-label': t('manageConnectors'), 'aria-haspopup': 'dialog', onClick: openManager }, t('manage'))),
-        connectors.length > 0 && rows(connectors.slice(0, pageConnectors), PlugIcon, connectorDetails),
+        connectors.length > 0 && rows(connectors.slice(0, pageConnectors), connectorDetails),
         connectors.length > pageConnectors && h('details', { className: 'task-more' },
           h('summary', { className: 'task-more-toggle' }, `${t('showAll')} · ${connectors.length - pageConnectors}`),
-          rows(connectors.slice(pageConnectors), PlugIcon, connectorDetails)),
+          rows(connectors.slice(pageConnectors), connectorDetails)),
         overflow && h('p', { className: 'task-muted task-note' }, t('capabilityMore')));
     }
 

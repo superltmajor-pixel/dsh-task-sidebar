@@ -13,7 +13,7 @@ It deliberately does not keep a second progress list. The session's own task car
 ## What is inside
 
 - **Inputs** — the last 120 attachments you sent in this session and the last 120 `@`-referenced paths, most recently used first. Click an image row to expand a thumbnail, click the thumbnail to open the original in the right sidebar; click a referenced path to open a supported file in the same sidebar. Uploaded non-image attachments show their name and size. The list is rebuilt from the session record, so it survives turns and restarts. When there are more than 20 attachments or 30 references, 「展开其余」 shows the rest.
-- **Skills and connectors** — the skills and connectors (MCP servers) this session actually used, most recently used first. Expand a skill for its description, or use 「查看技能文档」 to open its Markdown source in the right sidebar. Expand a connector for the tools it called in this session. 「管理」 shows the live status and tool count of globally managed connectors: ones managed by settings can connect or disconnect, plugin-registered ones can reconnect. These actions affect every session; statically configured connectors, and ones scoped to a single agent, are not listed. When there are more than 20 skills or 12 connectors, 「展开其余」 shows the rest; connector tools follow the same control after 16.
+- **Skills and connectors** — the skills and connectors (MCP servers) this session actually used, most recently used first. Rows show only the name, without star or plug icons. Expand a skill for its description, or use 「查看技能文档」 to open its Markdown source in the right sidebar. Expand a connector for the tools it called in this session. 「管理」 shows the live status and tool count of globally managed connectors: ones managed by settings can connect or disconnect, plugin-registered ones can reconnect. These actions affect every session; statically configured connectors, and ones scoped to a single agent, are not listed. When there are more than 20 skills or 12 connectors, 「展开其余」 shows the rest; connector tools follow the same control after 16.
 - **Waiting for you** — approvals, questions and plan reviews currently pending. Locatable questions open directly; anything else is handled in the composer at the bottom of the chat.
 - **Outputs** — the last 240 files this session explicitly delivered; delivering the same path again moves it to the front. Click a file to preview it in the right sidebar, including in finished or archived sessions. When a file cannot be opened, the reason is shown under the row and the path can be copied. A forked session starts counting from its own first delivery. When there are more than 20 files, 「展开其余」 shows the rest.
 
@@ -21,7 +21,7 @@ The native panel hides empty sections and lets you collapse or reorder them. Ope
 
 ## Install
 
-Version 0.11.0 supports **DeepSeek Harness 0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3** and **0.2.2-rc.5**.
+Version 0.11.1 supports **DeepSeek Harness 0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3**, **0.3.0-rc.4** and **0.2.2-rc.5**.
 
 Install `dsh-task-sidebar` from the plugin manager, or from the command line:
 
