@@ -1,5 +1,7 @@
 # 任务面板 · Task Sidebar
 
+[![npm](https://img.shields.io/npm/v/dsh-task-sidebar?color=2b7fff&label=npm)](https://www.npmjs.com/package/dsh-task-sidebar)
+
 在官方会话面板中查看待处理事项、输入资料、用过的技能与连接器以及交付成果。点击文件可在右侧栏预览。
 
 ## 出发点

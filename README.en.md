@@ -1,5 +1,7 @@
 # Task Sidebar
 
+[![npm](https://img.shields.io/npm/v/dsh-task-sidebar?color=2b7fff&label=npm)](https://www.npmjs.com/package/dsh-task-sidebar)
+
 See pending requests, inputs, skills, connectors and delivered files in the native Session panel. Click a file to preview it in the right sidebar.
 
 ## Why
