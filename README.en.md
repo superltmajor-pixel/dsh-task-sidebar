@@ -23,7 +23,7 @@ The native panel hides empty sections and lets you collapse or reorder them. Ope
 
 ## Install
 
-Version 0.11.1 supports **DeepSeek Harness 0.3.0-rc.1**, **0.3.0-rc.2**, **0.3.0-rc.3**, **0.3.0-rc.4** and **0.2.2-rc.5**.
+If the panel sections disappeared after upgrading to DSH 0.3.0-rc.5, update to 0.11.2 or later and enable the plugin again. Version 0.11.2 declares `0.2.2-rc.5 || ^0.3.0-rc.1`.
 
 Install `dsh-task-sidebar` from the plugin manager, or from the command line:
 

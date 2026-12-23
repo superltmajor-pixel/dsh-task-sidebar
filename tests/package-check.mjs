@@ -11,7 +11,7 @@ assert.match(manifest.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-
 assert.notEqual(manifest.private, true, 'publication must not be blocked by the private flag');
 assert.equal(manifest.publishConfig?.access, 'public', 'publication must target the public registry');
 assert.equal(manifest.license, 'MIT');
-assert.equal(manifest.engines.dsh, '0.2.2-rc.5 || 0.3.0-rc.1 || 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4');
+assert.equal(manifest.engines.dsh, '0.2.2-rc.5 || ^0.3.0-rc.1');
 assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
 assert.equal(manifest.dsh.client.platform, 'web');
 assert.deepEqual(manifest.dsh.client.inject, [

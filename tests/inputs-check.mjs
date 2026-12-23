@@ -26,7 +26,7 @@ assert.equal(wire.attachments.length, 2);
 assert.equal(wire.attachments.find(item => item.kind === 'image').imageRef.attachmentId, 'image');
 assert.deepEqual(wire.references, [{path: 'notes.txt'}]);
 const pkg = JSON.parse(await readFile(new URL('package.json', root)));
-assert.equal(pkg.version, '0.11.1');
+assert.equal(pkg.version, '0.11.2');
 
 const client = await readFile(new URL('client.js', root), 'utf8');
 assert.doesNotMatch(client, /openSource|sourceUnavailable|uiConversation|loadThrough/);
