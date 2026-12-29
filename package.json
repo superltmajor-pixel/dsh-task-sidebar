@@ -1,9 +1,9 @@
 {
   "name": "dsh-task-sidebar",
-  "version": "0.11.2",
+  "version": "0.11.3",
   "type": "module",
   "description": "Adds inputs, skills and connectors, pending interactions and delivered files to the Session panel.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "superltmajor-pixel",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
     "test": "node tests/package-check.mjs && node tests/inputs-check.mjs && node tests/filerow-check.mjs && node tests/sections-check.mjs"
   },
   "engines": {
-    "dsh": "0.2.2-rc.5 || ^0.3.0-rc.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "publishConfig": {
     "access": "public",

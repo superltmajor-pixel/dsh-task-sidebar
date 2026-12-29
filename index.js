@@ -74,6 +74,14 @@ const capabilitiesStateSchema = z.object({
 // A `skill` call names the skill, and an MCP tool arrives as `mcp__<server>__<tool>`.
 // Skill descriptions come from the structured catalog recorded in the same transcript.
 function invokedName(event) {
+  // Count only instructions the host actually injected, never slash-like prose.
+  if (event.type === 'user/message' && event.surfaceOp === 'append') {
+    const source = event.data?.source;
+    return source?.kind === 'skill-invocation' && source.form === 'instructions'
+      && typeof source.name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(source.name)
+      ? { skill: source.name.slice(0, 80) } : {};
+  }
+  if (event.type !== 'tool/call') return {};
   const call = event.data;
   if (typeof call?.name !== 'string') return {};
   if (call.name === 'skill') {
@@ -137,7 +145,7 @@ function applyCapabilities(state, event) {
   const catalog = skillCatalog(event);
   // Re-recording an identical catalog must not churn the persisted projection.
   if (catalog) return sameCatalog(state.catalog, catalog) ? state : { ...state, catalog };
-  if (event.seq < state.firstOwnSeq || event.type !== 'tool/call') return state;
+  if (event.seq < state.firstOwnSeq) return state;
   const { capabilities } = state;
   const { skill, connector, tool } = invokedName(event);
   if (skill) {
@@ -181,20 +189,58 @@ function applyDelivery(state, event) {
   };
 }
 
-// A referenced path arrives as plain text: `@path` or `@"quoted path"`. Only the
-// user's own tokens count, and only tokens shaped like a path (separator or
-// extension) so an `@name` mention is not reported as a file. A bare token stops
-// at whitespace and sentence punctuation but keeps `:` for Windows drive paths.
-const REFERENCE_PATTERN = /(?:^|[\s\u3000(（【"'`])@(?:"([^"\n]{1,380})"|([^\s\u3000"'`，。；：、,;!?！？（）()【】[\]<>]+))/gu;
+// A separator can end one @path and start the next without a space. Keep
+// ASCII ':' inside bare tokens for Windows drives and allow @"quoted paths".
+const REFERENCE_PATTERN = /(?:^|[\s"'`，。；：、,;!?！？（）()【】[\]<>])@(?:"([^"\n]{1,400})"|(?!"))/gu;
+const CLOSERS = new Map([['(', ')'], ['（', '）'], ['[', ']'], ['【', '】']]);
+const FILE_SUFFIX = /\.[\p{L}\p{N}_][\p{L}\p{N}_-]*$/u;
+
+function bareReference(raw) {
+  const stack = [];
+  let end = 0;
+  let beforeNote = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (/[\s"'`。；：、;!?！？<>]/u.test(c)) break;
+    if (CLOSERS.has(c)) {
+      if (raw[i + 1] === '@') break;
+      if (!stack.length && FILE_SUFFIX.test(raw.slice(0, i))) beforeNote = i;
+      stack.push(CLOSERS.get(c));
+    } else if (')]）】'.includes(c)) {
+      if (stack.pop() !== c) break;
+    } else if (!stack.length && (c === ',' || c === '，')) {
+      // Keep commas within names, but stop at a following reference or prose.
+      if (raw[i + 1] === '@' || (c === '，' && looksLikeFilename(raw.slice(0, i)))) break;
+    }
+    if (i >= 400) return '';
+    if (!stack.length) end = i + 1;
+  }
+  const token = raw.slice(0, end).replace(/[.,，;:]+$/u, '');
+  // Preserve a reference followed by a parenthetical note, e.g. @a.pdf（见附件）.
+  return beforeNote && /[)）\]】]$/u.test(token) ? token.slice(0, beforeNote) : token;
+}
+// Only recognize conventional standalone filenames, not arbitrary @name mentions.
+const EXTENSIONLESS_FILES = new Set([
+  'readme', 'license', 'licence', 'copying', 'notice', 'changelog', 'contributing', 'codeowners',
+  'dockerfile', 'containerfile', 'makefile', 'gnumakefile', 'justfile', 'jenkinsfile', 'procfile',
+  'gemfile', 'rakefile', 'vagrantfile',
+]);
+
+function looksLikeFilename(token) {
+  return FILE_SUFFIX.test(token) || EXTENSIONLESS_FILES.has(token.toLowerCase());
+}
 
 function looksLikePath(token) {
-  return token.includes('/') || token.includes('\\') || /\.[A-Za-z0-9]{1,8}$/u.test(token);
+  return token.includes('/') || token.includes('\\') || looksLikeFilename(token);
 }
 
 function referencesOf(text) {
   const found = [];
-  for (const match of text.matchAll(REFERENCE_PATTERN)) {
-    const token = (match[1] ?? match[2] ?? '').trim().replace(/[.,;:]+$/u, '');
+  const pattern = new RegExp(REFERENCE_PATTERN);
+  let match;
+  while ((match = pattern.exec(text))) {
+    const token = match[1]?.trim() ?? bareReference(text.slice(pattern.lastIndex, pattern.lastIndex + 401));
+    if (!match[1]) pattern.lastIndex += token.length;
     if (token && token.length <= 400 && looksLikePath(token)) found.push(token);
   }
   return found;
@@ -281,7 +327,7 @@ export async function apply(ctx) {
   // Recent direct inputs, rebuilt from the session log whenever the fold version changes.
   await ctx.sessionProjections.register({
     key: inputsKey,
-    stateVersion: 6,
+    stateVersion: 8,
     stateSchema: inputsStateSchema,
     init: (_header, inheritedEventCount) => ({
       firstOwnSeq: inheritedEventCount,
@@ -291,10 +337,10 @@ export async function apply(ctx) {
     wire: { viewSchema: inputsViewSchema, view: state => state.inputs, summary: false },
   });
 
-  // Skills and connectors this session actually used, folded from tool calls.
+  // Rebuild existing sessions to include manually invoked skills.
   await ctx.sessionProjections.register({
     key: capabilitiesKey,
-    stateVersion: 4,
+    stateVersion: 5,
     stateSchema: capabilitiesStateSchema,
     init: (_header, inheritedEventCount) => ({
       firstOwnSeq: inheritedEventCount,

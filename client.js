@@ -493,14 +493,33 @@ window.__ModuleLoader__.load({
         expanded && h('div', { className: 'task-detail-body' }, children));
     }
 
-    function fileAddress(sessionId, cwd, path) {
+    function fileAddress(sessionId, cwd, path, hostId) {
       // Match the session-scoped file addresses used by the native preview.
       const normalize = value => value.replace(/\\/g, '/');
-      const root = typeof cwd === 'string' ? normalize(cwd).replace(/\/+$/, '') : '';
       const normalized = normalize(path);
-      const local = root && normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
       const encode = value => encodeURIComponent(value).replace(/%3A/gi, ':');
-      return `dsh-resource://file/session/${encode(sessionId)}/${local.replace(/^(?:\.\/)+/, '').split('/').map(encode).join('/')}`;
+      const query = typeof hostId === 'string' && hostId.length > 0 ? `?host=${encodeURIComponent(hostId)}` : '';
+      return `dsh-resource://file/session/${encode(sessionId)}/${normalized.replace(/^(?:\.\/)+/, '').split('/').map(encode).join('/')}${query}`;
+    }
+
+    function fileLocation(session, cwd, path) {
+      // DSH 0.4: files use an absolute path and an optional execution host id.
+      let host;
+      try { host = session?.projections?.faceOf?.('workingDirectoryHost')?.getSnapshot?.(); } catch {}
+      let directory = host?.cwd;
+      for (const read of [() => session?.executionWorkingDirectory?.(), () => session?.workingDirectory?.(), () => cwd]) {
+        if (typeof directory === 'string' && directory) break;
+        try { directory = read(); } catch {}
+      }
+      const normalized = String(path ?? '').replace(/\\/g, '/');
+      const isAbsolute = /^(?:[A-Za-z]:\/|\/)/;
+      const root = String(directory ?? '').replace(/\\/g, '/');
+      // A cold session may not have a working directory yet. Never turn a
+      // relative file into a different file under the filesystem root.
+      if (!normalized || (!isAbsolute.test(normalized) && !isAbsolute.test(root))) return;
+      const absolute = isAbsolute.test(normalized) ? normalized
+        : `${root.replace(/\/+$/, '')}/${normalized.replace(/^(?:\.\/)+/, '')}`;
+      return { cwd: directory, hostId: typeof host?.id === 'string' && host.id ? host.id : undefined, path: absolute };
     }
 
     function imageAddress(sessionId, item) {
@@ -791,7 +810,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'remote', 'remote.skills'],
+      inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiSession', 'remote', 'remote:skills'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(namespace, copy));
         const t = ctx.locale.bind(namespace);
@@ -820,7 +839,7 @@ window.__ModuleLoader__.load({
           const refreshSettings = React.useCallback(async signal => {
             if (!canDescribe) return;
             try {
-              const result = await ctx.get('remote.settings')?.describe();
+              const result = await ctx.get('remote:settings')?.describe();
               if (!signal.aborted) setSettings(result?.ok ? connectorSettings(result.value) : null);
             } catch {
               if (!signal.aborted) setSettings(null);
@@ -842,7 +861,7 @@ window.__ModuleLoader__.load({
             setStreamFailed(false);
             async function follow() {
               try {
-                const manager = ctx.get('remote.mcpManager');
+                const manager = ctx.get('remote:mcpManager');
                 if (!manager) throw new Error('MCP manager unavailable');
                 for await (const snapshot of manager.watch(signal)) {
                   if (signal.aborted) break;
@@ -867,10 +886,10 @@ window.__ModuleLoader__.load({
             const stillOpen = () => dialog.current?.open && isOpen();
             try {
               if (action === 'reconnect') {
-                const result = await ctx.get('remote.mcpManager')?.restart(name);
+                const result = await ctx.get('remote:mcpManager')?.restart(name);
                 if (stillOpen()) setNotice(result?.ok ? 'connectorRestarted' : 'connectorActionFailed');
               } else {
-                const settingsRemote = ctx.get('remote.settings');
+                const settingsRemote = ctx.get('remote:settings');
                 if (!settingsRemote) throw new Error('Settings unavailable');
                 const result = await settingsRemote.mutate('mcp-manager', [
                   { op: 'set', path: ['servers', name, 'enabled'], value: action === 'connect' },
@@ -1001,10 +1020,10 @@ window.__ModuleLoader__.load({
           const describeAllowed = useRemoteAccess('settings/describe');
           const mutateAllowed = useRemoteAccess('settings/mutate');
           const restartAllowed = useRemoteAccess('mcpManager/restart');
-          const canWatch = watchAllowed && typeof ctx.get('remote.mcpManager')?.watch === 'function';
-          const canDescribe = describeAllowed && typeof ctx.get('remote.settings')?.describe === 'function';
-          const canMutate = mutateAllowed && typeof ctx.get('remote.settings')?.mutate === 'function';
-          const canRestart = restartAllowed && typeof ctx.get('remote.mcpManager')?.restart === 'function';
+          const canWatch = watchAllowed && typeof ctx.get('remote:mcpManager')?.watch === 'function';
+          const canDescribe = describeAllowed && typeof ctx.get('remote:settings')?.describe === 'function';
+          const canMutate = mutateAllowed && typeof ctx.get('remote:settings')?.mutate === 'function';
+          const canRestart = restartAllowed && typeof ctx.get('remote:mcpManager')?.restart === 'function';
           const [managerOpen, setManagerOpen] = React.useState(false);
           const managerTitle = React.useId();
           React.useLayoutEffect(() => {
@@ -1047,13 +1066,20 @@ window.__ModuleLoader__.load({
 
           async function openFile(path, trigger) {
             if (!activeInSidebar) return 'otherSession';
-            const address = fileAddress(sessionId, cwd, path);
-            const workspaceFiles = ctx.get('remote.workspaceFiles');
+            const session = ctx.sessions?.binding?.(sessionId)?.session;
+            const located = fileLocation(session, cwd, path);
+            if (!located) return 'fileUnavailable';
+            const address = fileAddress(sessionId, located.cwd, located.path, located.hostId);
+            const workspaceFiles = ctx.get('remote:workspaceFiles');
             if (workspaceFiles?.stat) {
-              const result = await workspaceFiles.stat(sessionId, path);
+              const location = { path: located.path, ...(located.hostId ? { hostId: located.hostId } : {}) };
+              const result = await workspaceFiles.stat(sessionId, location, new AbortController().signal);
               if (!isOpen() || !trigger.isConnected) return;
               if (ctx.uiSession.adapter.current.getSnapshot().key !== sessionId) return 'otherSession';
               if (!result.ok) return 'fileUnavailable';
+              // The execution host or directory can change while stat is pending.
+              const current = fileLocation(ctx.sessions?.binding?.(sessionId)?.session, cwd, path);
+              if (current?.path !== located.path || current.hostId !== located.hostId) return 'fileUnavailable';
             }
             return openInSidebar(() => address);
           }
@@ -1074,11 +1100,14 @@ window.__ModuleLoader__.load({
                 return result.value.skills.find(skill => skill.name === name)?.path;
               });
               if (signal.aborted || !activeInSidebar || !isOpen()) return;
-              if (!path) {
+              // skills.list returns local absolute paths even in remote sessions.
+              if (typeof path !== 'string' || !/^(?:[A-Za-z]:[\\/]|\/|\\\\)/.test(path)) {
                 setSkillRequest({ name, status: 'skillUnavailable' });
                 return;
               }
               ctx.sidebarRight.openResource(fileAddress(sessionId, cwd, path), { destination: 'sidebar' });
+              // Dismissing an overlay leaves a docked section mounted and reusable.
+              if (skillLookup.current === controller) setSkillRequest(undefined);
               close();
             } catch {
               if (!signal.aborted && activeInSidebar && isOpen()) setSkillRequest({ name, status: 'skillFailed' });
